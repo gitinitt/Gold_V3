@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Risk Engine Pro v3 - Multi-Layer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { 
+            background-color: #f8fafc; 
+            color: #0f172a; 
+            font-family: 'Inter', sans-serif; 
+            -webkit-font-smoothing: antialiased;
+        }
+        .main-card { 
+            background: white; 
+            border: 1px solid #e2e8f0; 
+            box-shadow: 0 25px 50px -12px rgba(0,0,0,0.03); 
+        }
+        .input-field { 
+            border: 1.5px solid #e2e8f0; 
+            padding: 12px; 
+            border-radius: 12px; 
+            width: 100%; 
+            transition: all 0.2s;
+            font-weight: 700;
+        }
+        .input-field:focus { outline: none; border-color: #0f172a; background-color: #fff; }
+        .tab-btn { transition: all 0.2s ease; }
+        .buy-active { background-color: #10b981; color: white; }
+        .sell-active { background-color: #ef4444; color: white; }
+        .neutral-active { background-color: #0f172a; color: white; }
+        
+        .gauge-bar {
+            height: 8px;
+            border-radius: 10px;
+            background: #f1f5f9;
+            overflow: hidden;
+        }
+        #riskProgress {
+            height: 100%;
+            width: 0%;
+            transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        input::-webkit-outer-spin-button,
+        input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+        .layer-row {
+            animation: slideIn 0.3s ease-out;
+        }
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    </style>
+</head>
+<body class="min-h-screen py-10 px-4">
+
+    <div class="max-w-md mx-auto">
+        <!-- Header -->
+        <div class="text-center mb-8">
+            <h1 class="text-2xl font-black tracking-tighter uppercase italic">Risk Engine</h1>
+            <p class="text-[10px] text-slate-400 uppercase tracking-[0.4em] font-bold">Multi-Layer Specialist v3</p>
+        </div>
+
+        <!-- Main Calculator Card -->
+        <div class="main-card rounded-[2.5rem] p-8 space-y-8">
+            <!-- Selector Row -->
+            <div class="grid grid-cols-2 gap-3">
+                <div class="flex bg-slate-100 p-1.5 rounded-2xl">
+                    <button id="btnBuy" onclick="setSide('BUY')" class="flex-1 py-2 text-[11px] font-black rounded-xl buy-active tab-btn uppercase">Buy</button>
+                    <button id="btnSell" onclick="setSide('SELL')" class="flex-1 py-2 text-[11px] font-black rounded-xl text-slate-400 tab-btn uppercase">Sell</button>
+                </div>
+                <div class="flex bg-slate-100 p-1.5 rounded-2xl">
+                    <button id="currUSD" onclick="setCurrency('USD')" class="flex-1 py-2 text-[11px] font-black rounded-xl neutral-active tab-btn">USD</button>
+                    <button id="currIDR" onclick="setCurrency('IDR')" class="flex-1 py-2 text-[11px] font-black rounded-xl text-slate-400 tab-btn">IDR</button>
+                </div>
+            </div>
+
+            <!-- Global Inputs -->
+            <div class="space-y-5">
+                <div>
+                    <label class="text-[10px] uppercase font-black text-slate-400 mb-2 ml-1 block">Saldo Akun Total</label>
+                    <input type="text" id="walletBalance" value="1.000,00" class="input-field text-xl bg-slate-50/50">
+                </div>
+
+                <div>
+                    <label class="text-[10px] uppercase font-black text-slate-400 mb-2 ml-1 block">Leverage Akun</label>
+                    <select id="levSelect" onchange="update()" class="input-field bg-slate-50/50 text-sm">
+                        <option value="100">1:100</option>
+                        <option value="200" selected>1:200</option>
+                        <option value="500">1:500</option>
+                        <option value="1000">1:1000</option>
+                        <option value="2000">1:2000</option>
+                        <option value="2100000000">Unlimited (Exness Mode)</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- MULTI-LAYER SYSTEM -->
+            <div class="pt-4 border-t border-slate-100">
+                <div class="flex justify-between items-center mb-4">
+                    <label class="text-[10px] uppercase font-black text-slate-900 ml-1">Position Layers</label>
+                    <button onclick="addLayer()" class="text-[9px] font-black bg-slate-900 text-white px-3 py-1.5 rounded-full uppercase tracking-wider hover:bg-slate-700 transition-colors">+ Add Layer</button>
+                </div>
+                
+                <div id="layerContainer" class="space-y-3 max-h-[300px] overflow-y-auto pr-1">
+                    <!-- Default Layer -->
+                    <div class="layer-row grid grid-cols-12 gap-2 items-center bg-slate-50 p-3 rounded-2xl border border-slate-100">
+                        <div class="col-span-5">
+                            <p class="text-[8px] uppercase font-bold text-slate-400 mb-1">Lot</p>
+                            <input type="number" step="0.01" value="0.10" class="layer-lot w-full bg-white border border-slate-200 rounded-lg p-2 text-xs font-bold outline-none focus:border-slate-900" oninput="update()">
+                        </div>
+                        <div class="col-span-5">
+                            <p class="text-[8px] uppercase font-bold text-slate-400 mb-1">Entry</p>
+                            <input type="number" value="2500" class="layer-price w-full bg-white border border-slate-200 rounded-lg p-2 text-xs font-bold outline-none focus:border-slate-900" oninput="update()">
+                        </div>
+                        <div class="col-span-2 pt-4 text-right">
+                            <button onclick="removeLayer(this)" class="text-slate-300 hover:text-red-500 transition-colors">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="Weight 19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-4 flex justify-between bg-slate-100 rounded-xl p-3">
+                    <div class="text-center flex-1">
+                        <p class="text-[8px] font-black text-slate-400 uppercase">Total Lot</p>
+                        <p id="totalLotDisplay" class="text-sm font-black">0.00</p>
+                    </div>
+                    <div class="w-px bg-slate-200"></div>
+                    <div class="text-center flex-1">
+                        <p class="text-[8px] font-black text-slate-400 uppercase">Avg. Price</p>
+                        <p id="avgPriceDisplay" class="text-sm font-black">0.00</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Results Panel -->
+            <div class="pt-6 border-t border-slate-100">
+                <div class="text-center mb-6">
+                    <p class="text-[10px] uppercase font-black text-slate-400 tracking-widest mb-1">Liquidation Price (Global)</p>
+                    <h2 id="liqPrice" class="text-4xl font-black text-slate-900 tracking-tighter">...</h2>
+                    
+                    <div class="mt-5 px-1">
+                        <div class="gauge-bar">
+                            <div id="riskProgress"></div>
+                        </div>
+                        <div class="flex justify-between mt-2.5">
+                            <span id="liqDistText" class="text-[11px] font-black italic">Jarak: 0%</span>
+                            <span id="riskStatus" class="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 tracking-wider">Status: Normal</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Secondary Data -->
+                <div class="grid grid-cols-2 gap-y-6 pt-2">
+                    <div class="space-y-0.5">
+                        <p class="text-[9px] uppercase font-black text-slate-400">Total Margin Terpakai</p>
+                        <p id="marginUsed" class="text-sm font-bold text-slate-800">...</p>
+                    </div>
+                    <div class="space-y-0.5 text-right">
+                        <p class="text-[9px] uppercase font-black text-slate-400">Sisa Free Margin</p>
+                        <p id="remBal" class="text-sm font-bold text-slate-800">...</p>
+                    </div>
+                    <div class="space-y-0.5">
+                        <p class="text-[9px] uppercase font-black text-slate-400">Global Margin Level</p>
+                        <p id="marginLevel" class="text-sm font-bold text-slate-800">0%</p>
+                    </div>
+                    <div class="space-y-0.5 text-right">
+                        <p class="text-[9px] uppercase font-black text-slate-400">Profit Kumulatif / 100 Pips</p>
+                        <p id="pipValue" class="text-sm font-bold text-emerald-600">...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Profit Projection Engine -->
+        <div class="mt-6 bg-slate-900 rounded-[2rem] p-8 text-white space-y-6 shadow-xl">
+            <div class="flex justify-between items-center">
+                <h3 class="text-[11px] uppercase font-black tracking-[0.2em] text-slate-400">Multi-Layer Projection</h3>
+                <span class="text-[9px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold">LIVE MODE</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-4">
+                <div>
+                    <label class="text-[9px] uppercase font-black text-slate-500 mb-2 block">Exit Price Target</label>
+                    <input type="number" id="targetPriceInput" placeholder="Contoh: 2600" class="w-full bg-slate-800 border-none rounded-xl p-3 text-sm font-bold focus:ring-2 ring-emerald-500 transition-all outline-none">
+                </div>
+                <div>
+                    <label class="text-[9px] uppercase font-black text-slate-500 mb-2 block">Target Movement %</label>
+                    <input type="number" id="targetPercentInput" placeholder="Contoh: 5" class="w-full bg-slate-800 border-none rounded-xl p-3 text-sm font-bold focus:ring-2 ring-emerald-500 transition-all outline-none">
+                </div>
+            </div>
+
+            <div class="bg-white/5 rounded-2xl p-5 space-y-4">
+                <div class="flex justify-between items-end border-b border-white/10 pb-4">
+                    <div>
+                        <p class="text-[9px] uppercase font-black text-slate-500">Total Estimasi Profit</p>
+                        <h4 id="estProfitValue" class="text-2xl font-black text-emerald-400">...</h4>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-[9px] uppercase font-black text-slate-500">Global ROI %</p>
+                        <h4 id="estROIValue" class="text-lg font-bold">0%</h4>
+                    </div>
+                </div>
+                
+                <div class="flex justify-between items-center">
+                    <span class="text-[10px] text-slate-400">Saldo Akhir Kumulatif</span>
+                    <span id="finalBalanceText" class="text-[11px] font-black text-white italic">...</span>
+                </div>
+            </div>
+        </div>
+
+        <p class="text-center text-[9px] text-slate-300 mt-12 uppercase font-bold tracking-[0.5em] pb-10">Multi-Layer Risk Management v3</p>
+    </div>
+
+    <script>
+        const wIn = document.getElementById('walletBalance');
+        const levSel = document.getElementById('levSelect');
+        const layerContainer = document.getElementById('layerContainer');
+        
+        // Results
+        const lpOut = document.getElementById('liqPrice');
+        const ldOut = document.getElementById('liqDistText');
+        const muOut = document.getElementById('marginUsed');
+        const rbOut = document.getElementById('remBal');
+        const mlOut = document.getElementById('marginLevel');
+        const pvOut = document.getElementById('pipValue');
+        const totalLotDisplay = document.getElementById('totalLotDisplay');
+        const avgPriceDisplay = document.getElementById('avgPriceDisplay');
+        
+        // Gauge
+        const riskBar = document.getElementById('riskProgress');
+        const riskStatus = document.getElementById('riskStatus');
+
+        // Projection
+        const targetPriceIn = document.getElementById('targetPriceInput');
+        const targetPercentIn = document.getElementById('targetPercentInput');
+        const estProfitOut = document.getElementById('estProfitValue');
+        const estROIOut = document.getElementById('estROIValue');
+        const finalBalOut = document.getElementById('finalBalanceText');
+
+        const CONTRACT_SIZE = 100;
+        const USDIDR_RATE = 16250;
+        let currentSide = 'BUY';
+        let currentCurrency = 'USD';
+
+        function getRawValue(val) {
+            if (!val) return 0;
+            let cleaned = val.split('.').join('').replace(',', '.');
+            return parseFloat(cleaned) || 0;
+        }
+
+        function formatInput(input) {
+            let cursorPosition = input.selectionStart;
+            let originalLength = input.value.length;
+            let value = input.value.replace(/[^\d,]/g, "");
+            let parts = value.split(',');
+            parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+            let formattedValue = parts.join(',');
+            input.value = formattedValue;
+            let newLength = formattedValue.length;
+            input.setSelectionRange(cursorPosition + (newLength - originalLength), cursorPosition + (newLength - originalLength));
+        }
+
+        function setCurrency(curr) {
+            const oldRate = currentCurrency;
+            currentCurrency = curr;
+            document.getElementById('currUSD').className = curr === 'USD' ? "flex-1 py-2 text-[11px] font-black rounded-xl neutral-active tab-btn" : "flex-1 py-2 text-[11px] font-black rounded-xl text-slate-400 tab-btn";
+            document.getElementById('currIDR').className = curr === 'IDR' ? "flex-1 py-2 text-[11px] font-black rounded-xl neutral-active tab-btn" : "flex-1 py-2 text-[11px] font-black rounded-xl text-slate-400 tab-btn";
+            let rawVal = getRawValue(wIn.value);
+            if (oldRate === 'USD' && curr === 'IDR') wIn.value = formatNumberDisplay(rawVal * USDIDR_RATE);
+            else if (oldRate === 'IDR' && curr === 'USD') wIn.value = formatNumberDisplay(rawVal / USDIDR_RATE);
+            update();
+        }
+
+        function setSide(side) {
+            currentSide = side;
+            document.getElementById('btnBuy').className = side === 'BUY' ? "flex-1 py-2 text-[11px] font-black rounded-xl buy-active tab-btn uppercase" : "flex-1 py-2 text-[11px] font-black rounded-xl text-slate-400 tab-btn uppercase";
+            document.getElementById('btnSell').className = side === 'SELL' ? "flex-1 py-2 text-[11px] font-black rounded-xl sell-active tab-btn uppercase" : "flex-1 py-2 text-[11px] font-black rounded-xl text-slate-400 tab-btn uppercase";
+            update();
+        }
+
+        function addLayer() {
+            const div = document.createElement('div');
+            div.className = "layer-row grid grid-cols-12 gap-2 items-center bg-slate-50 p-3 rounded-2xl border border-slate-100";
+            div.innerHTML = `
+                <div class="col-span-5">
+                    <p class="text-[8px] uppercase font-bold text-slate-400 mb-1">Lot</p>
+                    <input type="number" step="0.01" value="0.10" class="layer-lot w-full bg-white border border-slate-200 rounded-lg p-2 text-xs font-bold outline-none focus:border-slate-900" oninput="update()">
+                </div>
+                <div class="col-span-5">
+                    <p class="text-[8px] uppercase font-bold text-slate-400 mb-1">Entry</p>
+                    <input type="number" value="2500" class="layer-price w-full bg-white border border-slate-200 rounded-lg p-2 text-xs font-bold outline-none focus:border-slate-900" oninput="update()">
+                </div>
+                <div class="col-span-2 pt-4 text-right">
+                    <button onclick="removeLayer(this)" class="text-slate-300 hover:text-red-500 transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                    </button>
+                </div>
+            `;
+            layerContainer.appendChild(div);
+            update();
+        }
+
+        function removeLayer(btn) {
+            const rows = document.querySelectorAll('.layer-row');
+            if (rows.length > 1) {
+                btn.closest('.layer-row').remove();
+                update();
+            }
+        }
+
+        function formatNumberDisplay(num, decimals = 2) {
+            return new Intl.NumberFormat('id-ID', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(num);
+        }
+
+        function formatDisplayWithCurrency(val, isGold = false) {
+            if (isGold) return '$' + formatNumberDisplay(val, 2);
+            if (currentCurrency === 'IDR') return 'Rp' + formatNumberDisplay(val, 0);
+            return '$' + formatNumberDisplay(val, 2);
+        }
+
+        function update() {
+            let rawBalance = getRawValue(wIn.value);
+            const lev = parseInt(levSel.value);
+            const balanceUSD = (currentCurrency === 'IDR') ? rawBalance / USDIDR_RATE : rawBalance;
+
+            let totalLots = 0;
+            let weightedPriceSum = 0;
+            let totalRequiredMarginUSD = 0;
+
+            const lotInputs = document.querySelectorAll('.layer-lot');
+            const priceInputs = document.querySelectorAll('.layer-price');
+
+            lotInputs.forEach((input, index) => {
+                const lot = parseFloat(input.value) || 0;
+                const price = parseFloat(priceInputs[index].value) || 0;
+                
+                totalLots += lot;
+                weightedPriceSum += (lot * price);
+
+                const contractValueUSD = lot * CONTRACT_SIZE * price;
+                const margin = (lev > 1000000) ? (lot * CONTRACT_SIZE * price * 0.000001) : (contractValueUSD / lev);
+                totalRequiredMarginUSD += margin;
+            });
+
+            const avgPrice = totalLots > 0 ? weightedPriceSum / totalLots : 0;
+            totalLotDisplay.innerText = totalLots.toFixed(2);
+            avgPriceDisplay.innerText = avgPrice.toFixed(2);
+
+            const pointEndurance = (totalLots > 0 && balanceUSD > 0) ? (balanceUSD / (totalLots * CONTRACT_SIZE)) : 0;
+            let liqPrice = (currentSide === 'BUY') ? avgPrice - pointEndurance : avgPrice + pointEndurance;
+            liqPrice = Math.max(0, liqPrice);
+
+            const freeMarginUSD = Math.max(0, balanceUSD - totalRequiredMarginUSD);
+            const marginLevel = totalRequiredMarginUSD > 0 ? (balanceUSD / totalRequiredMarginUSD) * 100 : 0;
+            const liqDistPercent = (avgPrice > 0 && pointEndurance > 0) ? (pointEndurance / avgPrice) * 100 : 0;
+
+            const multiplier = (currentCurrency === 'IDR' ? USDIDR_RATE : 1);
+            lpOut.innerText = formatDisplayWithCurrency(liqPrice, true);
+            ldOut.innerText = `Jarak: ${liqDistPercent.toFixed(2)}%`;
+            muOut.innerText = formatDisplayWithCurrency(totalRequiredMarginUSD * multiplier);
+            rbOut.innerText = formatDisplayWithCurrency(freeMarginUSD * multiplier);
+            pvOut.innerText = formatDisplayWithCurrency((totalLots * CONTRACT_SIZE * 1) * multiplier);
+            mlOut.innerText = (lev > 1000000) ? "∞" : formatNumberDisplay(marginLevel, 0) + '%';
+
+            // Gauge Styling
+            let barWidth = Math.min(100, liqDistPercent * 10);
+            riskBar.style.width = barWidth + "%";
+            if (liqDistPercent > 5) {
+                riskBar.style.backgroundColor = "#10b981";
+                riskStatus.innerText = "Status: Aman";
+                riskStatus.className = "text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600 tracking-wider";
+            } else if (liqDistPercent > 2) {
+                riskBar.style.backgroundColor = "#f59e0b";
+                riskStatus.innerText = "Status: Waspada";
+                riskStatus.className = "text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-50 text-amber-600 tracking-wider";
+            } else {
+                riskBar.style.backgroundColor = "#ef4444";
+                riskStatus.innerText = "Status: Bahaya";
+                riskStatus.className = "text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-red-50 text-red-600 tracking-wider";
+            }
+
+            // Projection
+            let targetPrice = parseFloat(targetPriceIn.value) || 0;
+            const targetPercent = parseFloat(targetPercentIn.value) || 0;
+
+            if (targetPercent !== 0 && document.activeElement === targetPercentIn) {
+                const change = avgPrice * (targetPercent / 100);
+                targetPrice = (currentSide === 'BUY') ? avgPrice + change : avgPrice - change;
+                targetPriceIn.value = targetPrice.toFixed(2);
+            } else if (targetPrice !== 0 && avgPrice !== 0 && document.activeElement === targetPriceIn) {
+                const diff = (currentSide === 'BUY') ? (targetPrice - avgPrice) : (avgPrice - targetPrice);
+                targetPercentIn.value = ((diff / avgPrice) * 100).toFixed(2);
+            }
+
+            if (targetPrice > 0 && avgPrice > 0 && totalLots > 0) {
+                const totalProfitUSD = (currentSide === 'BUY' ? (targetPrice - avgPrice) : (avgPrice - targetPrice)) * totalLots * CONTRACT_SIZE;
+                const roi = (totalProfitUSD / balanceUSD) * 100;
+                estProfitOut.innerText = (totalProfitUSD >= 0 ? '+' : '') + formatDisplayWithCurrency(totalProfitUSD * multiplier);
+                estProfitOut.className = totalProfitUSD >= 0 ? "text-2xl font-black text-emerald-400" : "text-2xl font-black text-red-400";
+                estROIOut.innerText = (roi >= 0 ? '+' : '') + roi.toFixed(2) + '%';
+                finalBalOut.innerText = formatDisplayWithCurrency((balanceUSD + totalProfitUSD) * multiplier);
+            } else {
+                estProfitOut.innerText = "...";
+                estROIOut.innerText = "0%";
+                finalBalOut.innerText = "...";
+            }
+        }
+
+        wIn.addEventListener('input', function() { formatInput(this); update(); });
+        [targetPriceIn, targetPercentIn].forEach(i => i.addEventListener('input', update));
+        
+        update();
+    </script>
+</body>
+</html>
+
